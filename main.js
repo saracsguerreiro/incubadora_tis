@@ -1,5 +1,10 @@
 (() => {
   gsap.registerPlugin(ScrollTrigger);
+  // a entrada corre em cada carregamento e começa sempre do topo: o browser não repõe o scroll.
+  // (o ScrollTrigger guarda e repõe o scrollRestoration; por isso define-se pela API dele)
+  ScrollTrigger.clearScrollMemory("manual");
+  window.scrollTo(0, 0);
+  window.addEventListener("pagehide", () => window.scrollTo(0, 0));
 
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -14,14 +19,12 @@
 
   const mm = gsap.matchMedia();
 
-  // ---- Entrada do site (uma vez por visita): logótipo TIS → o "I" abre-se na cápsula com a foto ----
+  // ---- Entrada do site (em cada carregamento): logótipo TIS → o "I" abre-se na cápsula com a foto ----
   // Peças comuns ao computador e ao telemóvel: o logótipo (cópia do do cabeçalho, com o símbolo e
-  // as letras T, I, S separados), o botão "Saltar", o bloqueio do scroll e a memória da visita.
-  const introSeen = (() => {
-    let seen = false;
-    try { seen = sessionStorage.getItem("tis-intro") === "1"; sessionStorage.setItem("tis-intro", "1"); } catch (e) {}
-    return seen || window.scrollY > 0;
-  })();
+  // as letras T, I, S separados), o botão "Saltar" e o bloqueio do scroll.
+  // corre sempre que a página é carregada (também em cada refresh); o browser não repõe o scroll,
+  // para a entrada começar sempre do topo
+  const introSeen = false;
   const makeIntro = (hero, pill, W, H, maxIH) => {
     const siteHeader = document.querySelector(".site-header");
     const logo = document.createElement("div");
@@ -76,8 +79,13 @@
     const finish = () => tl.progress(1, false); // false: corre também as chamadas (desbloquear o scroll, etc.)
     skip.addEventListener("click", finish);
     const start = () => {
-      if (introSeen) { fromI(); finish(); } // já viu a entrada nesta visita: o site abre logo no estado final
-      else { window.scrollTo(0, 0); lockScroll(true); tl.play(); }
+      if (introSeen) { fromI(); finish(); } // (para desligar a entrada: o site abre logo no estado final)
+      else {
+        window.scrollTo(0, 0);
+        if (window.__lenis) window.__lenis.scrollTo(0, { immediate: true, force: true });
+        lockScroll(true);
+        tl.play();
+      }
     };
     const kill = () => { tl.kill(); logo.remove(); skip.remove(); lockScroll(false); gsap.set([pill, siteHeader], { clearProps: "all" }); };
     return { tl, siteHeader, openI, end, start, kill };
@@ -139,7 +147,7 @@
       p = Math.abs(d) < 0.0005 ? pTarget : p + d * (1 - Math.exp(-(dt / 1000) * EASE_RATE));
       render();
     };
-    // ---- Entrada (≈4,7 s, uma vez por visita), sem menu nem rodapé ----
+    // ---- Entrada (≈4,7 s, em cada carregamento), sem menu nem rodapé ----
     // 1) surge o logótipo TIS; 2) o "I" abre-se na cápsula com a foto; 3) o logótipo desaparece e
     // entram "Digital" e "Ventures" de cada lado; 4) a foto cresce sozinha até ocupar o hero inteiro;
     // 5) entram os textos de impacto e o menu. Depois disso o scroll só conduz a 2.ª fase (cards).
