@@ -765,11 +765,16 @@ void main(){
     });
     return () => { tw.scrollTrigger && tw.scrollTrigger.kill(); tw.kill(); s.undo(); };
   };
-  // Telemóvel: o hero não tem a animação de scroll; a entrada termina em "Digital / foto / Ventures"
+  // Telemóvel: o hero não tem a animação de scroll. A entrada faz o mesmo percurso do computador
+  // (logótipo → "I" → Digital / foto / Ventures) e no fim a foto cresce sozinha até ocupar o hero,
+  // com os textos de impacto por cima. Depois disso o scroll segue normalmente.
   mm.add("(max-width: 700px) and (prefers-reduced-motion: no-preference)", () => {
     const hero = document.querySelector(".hero");
     const pill = hero.querySelector(".hero__pill");
     const pimg = pill.querySelector("img");
+    const media = hero.querySelector(".hero__media");
+    const impact = media.querySelector(".hero__impact");
+    const parts = [...impact.querySelectorAll(".hero__impact-title span"), impact.querySelector(".hero__impact-lead")];
     const halves = hero.querySelectorAll(".hero__half");
     const W = pill.offsetWidth, H = pill.offsetHeight;
     const intro = makeIntro(hero, pill, W, H, H * 1.25);
@@ -779,13 +784,34 @@ void main(){
     gsap.set(halves, { opacity: 0, filter: "blur(12px)" });
     gsap.set(halves[0], { y: H * 0.35 });
     gsap.set(halves[1], { y: -H * 0.35 });
+    gsap.set(parts, { opacity: 0, y: 28, filter: "blur(14px)" });
     intro.openI(() => gsap.set(pill, { autoAlpha: 1 }));
+    // a foto passa da cápsula para uma caixa por cima do hero, no mesmo sítio e com o mesmo
+    // enquadramento (object-fit: cover), e essa caixa cresce até ao hero inteiro
+    const toBox = () => {
+      const h = hero.getBoundingClientRect(), r = pill.getBoundingClientRect();
+      media.style.inset = "auto"; // à parte: se fosse no mesmo set podia apagar left/top a seguir
+      gsap.set(media, { display: "block", right: "auto", bottom: "auto", left: r.left - h.left, top: r.top - h.top, width: r.width, height: r.height, overflow: "hidden", borderRadius: getComputedStyle(pill).borderTopLeftRadius });
+      gsap.set(pill, { autoAlpha: 0 }); // a cápsula (fundo escuro incluído) dá lugar à caixa
+    };
     tl.to(pimg, { opacity: 1, duration: 0.5, ease: "power2.out" }, 1.6)
       .to(halves, { opacity: 1, filter: "blur(0px)", y: 0, duration: 0.7, ease: "power3.out" }, 2.0)
-      .to(siteHeader, { autoAlpha: 1, y: 0, duration: 0.6, ease: "power3.out" }, 2.8);
-    intro.end(3.4);
+      .call(toBox, null, 3.0)
+      .to(media, { left: 0, top: 0, width: () => hero.offsetWidth, height: () => hero.offsetHeight, borderRadius: 0, duration: 1.2, ease: "sine.inOut",
+        onComplete: () => gsap.set(media, { width: "100%", height: "100%" }) }, 3.0) // no fim acompanha o tamanho do hero
+      .to(halves[0], { y: -H, opacity: 0, duration: 0.9, ease: "power2.in" }, 3.0)
+      .to(halves[1], { y: H, opacity: 0, duration: 0.9, ease: "power2.in" }, 3.0)
+      .call(() => { impact.style.visibility = "visible"; impact.classList.add("is-live"); }, null, 3.9)
+      .to(impact, { "--shade": 1, duration: 0.6, ease: "none" }, 3.9)
+      .to(parts, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.6, stagger: 0.1, ease: "power2.out" }, 4.0)
+      .to(siteHeader, { autoAlpha: 1, y: 0, duration: 0.6, ease: "power3.out" }, 4.1);
+    intro.end(4.7);
     intro.start();
-    return () => { intro.kill(); gsap.set([pimg, ...halves], { clearProps: "all" }); };
+    return () => {
+      intro.kill();
+      impact.classList.remove("is-live");
+      gsap.set([pill, pimg, media, impact, ...parts, ...halves], { clearProps: "all" });
+    };
   });
 
   mm.add("(prefers-reduced-motion: no-preference)", () => {
