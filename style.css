@@ -100,6 +100,15 @@ h1, h2, h3, p { margin: 0; }
   .hero__impact-note { display: none; }
 }
 .hero.is-anim .hero__pill { background: none; }
+/* Entrada: logótipo TIS ao centro (o JS dá-lhe o tamanho), botão "Saltar" e scroll bloqueado */
+.hero__logo { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none; }
+.hero__logo svg { display: block; overflow: visible; }
+.hero__logo .brand__sym path { fill: #036ef2; }
+.hero__logo .brand__word path { fill: #232323; }
+.hero__skip { position: absolute; right: clamp(16px, 2.3rem, 40px); bottom: clamp(16px, 2rem, 32px); z-index: 9; padding: .55rem .9rem; border: 1px solid rgba(35,35,35,.18); border-radius: 999px; background: rgba(255,255,255,.7); color: var(--ink); font: 500 .72rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; backdrop-filter: blur(6px); }
+.hero__skip:hover { border-color: var(--ink); }
+.hero__skip:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+html.is-intro, html.is-intro body { overflow: hidden; }
 .hero.is-anim .hero__pill img { visibility: hidden; }
 .hero__foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 2rem; padding: 0 2.3rem 3.2rem; }
 .hero__copy { display: grid; gap: .9rem; max-width: 27rem; }

@@ -14,6 +14,75 @@
 
   const mm = gsap.matchMedia();
 
+  // ---- Entrada do site (uma vez por visita): logótipo TIS → o "I" abre-se na cápsula com a foto ----
+  // Peças comuns ao computador e ao telemóvel: o logótipo (cópia do do cabeçalho, com o símbolo e
+  // as letras T, I, S separados), o botão "Saltar", o bloqueio do scroll e a memória da visita.
+  const introSeen = (() => {
+    let seen = false;
+    try { seen = sessionStorage.getItem("tis-intro") === "1"; sessionStorage.setItem("tis-intro", "1"); } catch (e) {}
+    return seen || window.scrollY > 0;
+  })();
+  const makeIntro = (hero, pill, W, H, maxIH) => {
+    const siteHeader = document.querySelector(".site-header");
+    const logo = document.createElement("div");
+    logo.className = "hero__logo";
+    logo.setAttribute("aria-hidden", "true");
+    const svg = siteHeader.querySelector(".brand__logo").cloneNode(true);
+    svg.removeAttribute("role"); svg.removeAttribute("aria-label");
+    logo.appendChild(svg);
+    hero.appendChild(logo);
+    const sym = [...svg.querySelectorAll(".brand__sym path")];
+    const [lT, lI, lS] = svg.querySelectorAll(".brand__word path");
+    const VB = { x: 480.7, y: 324.45, w: 957.84, h: 431.1 };
+    const IB = { x: 1167.01, y: 516.48, w: 50.44, h: 229.36 }; // caixa do "I" no viewBox
+    // o logótipo nunca passa 82% da largura do hero
+    const place = () => {
+      const iH = Math.min(maxIH, (hero.getBoundingClientRect().width * 0.82 / VB.w) * IB.h);
+      const sc = iH / IB.h;
+      svg.style.width = VB.w * sc + "px";
+      svg.style.height = VB.h * sc + "px";
+      return sc;
+    };
+    // a cápsula parte do lugar e do tamanho do "I" (só com transform: a disposição do título não muda)
+    const fromI = () => {
+      const sc = place();
+      gsap.set(pill, { x: 0, y: 0, scaleX: 1, scaleY: 1 });
+      const pr = pill.getBoundingClientRect(), lr = svg.getBoundingClientRect();
+      const cx = lr.left + (IB.x - VB.x + IB.w / 2) * sc, cy = lr.top + (IB.y - VB.y + IB.h / 2) * sc;
+      gsap.set(pill, { x: cx - (pr.left + pr.width / 2), y: cy - (pr.top + pr.height / 2), scaleX: (IB.w * sc) / W, scaleY: (IB.h * sc) / H });
+    };
+    const skip = document.createElement("button");
+    skip.type = "button";
+    skip.className = "hero__skip";
+    skip.textContent = "Saltar";
+    hero.appendChild(skip);
+    const lockScroll = (on) => {
+      document.documentElement.classList.toggle("is-intro", on);
+      if (window.__lenis) on ? window.__lenis.stop() : window.__lenis.start();
+    };
+    gsap.set(siteHeader, { autoAlpha: 0, y: 16 });
+    gsap.set(sym, { opacity: 0, scale: 0.4, transformOrigin: "50% 50%" });
+    gsap.set([lT, lI, lS], { opacity: 0, y: 40 });
+    // 1. o logótipo surge: primeiro o símbolo, depois as letras
+    const tl = gsap.timeline({ paused: true, defaults: { ease: "power3.inOut" } });
+    const onOpen = []; // o que mais acontece quando o "I" se abre (a cápsula passa a ver-se)
+    tl.to(sym, { opacity: 1, scale: 1, duration: 0.6, stagger: 0.09, ease: "back.out(1.6)" }, 0.2)
+      .to([lT, lI, lS], { opacity: 1, y: 0, duration: 0.55, stagger: 0.08, ease: "power3.out" }, 0.45)
+      .call(() => { fromI(); lI.style.visibility = "hidden"; onOpen.forEach((f) => f()); }, null, 1.4)
+      .to(pill, { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: 0.95 }, 1.4)   // 2. o "I" abre-se na cápsula
+      .to([...sym, lT, lS], { opacity: 0, scale: 0.85, filter: "blur(10px)", duration: 0.5, stagger: 0.03, ease: "power2.in" }, 1.6); // 3. sai o TIS
+    const openI = (fn) => onOpen.push(fn);
+    const end = (at, fn) => tl.call(() => { logo.style.visibility = "hidden"; skip.hidden = true; lockScroll(false); fn && fn(); }, null, at);
+    const finish = () => tl.progress(1, false); // false: corre também as chamadas (desbloquear o scroll, etc.)
+    skip.addEventListener("click", finish);
+    const start = () => {
+      if (introSeen) { fromI(); finish(); } // já viu a entrada nesta visita: o site abre logo no estado final
+      else { window.scrollTo(0, 0); lockScroll(true); tl.play(); }
+    };
+    const kill = () => { tl.kill(); logo.remove(); skip.remove(); lockScroll(false); gsap.set([pill, siteHeader], { clearProps: "all" }); };
+    return { tl, siteHeader, openI, end, start, kill };
+  };
+
   // Abertura do hero: surge uma linha fina no meio do título, que se torna um círculo
   // e depois uma cápsula com a foto, afastando "Construindo" e "Inovação" para os lados.
   // As medidas finais vêm do CSS (estado sem animação); aqui só se anima até lá.
@@ -32,6 +101,10 @@
     // A foto ocupa o hero todo, recortada à forma da cápsula. p = quanto o scroll já abriu (0 → 1).
     let p = 0;
     const zoom = { v: 1.35 }; // ligeiro zoom-out da foto durante a abertura
+    const shape = { rk: 1 };  // cantos da cápsula: quase rectos enquanto é o "I", arredondados no fim
+    const wide = ctx.conditions.desktop; // no telemóvel as palavras ficam empilhadas
+    // valores da entrada automática: p = abertura da foto, c = textos de impacto, h = entrada das palavras
+    const A = { p: 0, c: 0, h: 0, open: false }; // open: o "I" já se abriu (antes disso a cápsula não se vê)
     const render = () => {
       const h = hero.getBoundingClientRect(), r = pill.getBoundingClientRect();
       const k = 1 - p;
@@ -42,12 +115,14 @@
       const dx = r.left + r.width / 2 - (h.left + h.width / 2), dy = r.top + r.height / 2 - (h.top + h.height / 2);
       img.style.transformOrigin = "50% 50%";
       img.style.transform = `translate3d(${(dx * k).toFixed(2)}px,${(dy * k).toFixed(2)}px,0) scale(${(s0 + (1 - s0) * p) * zoom.v})`;
-      const radius = Math.min(R0, Math.min(r.width, r.height) / 2) * k;
-      media.style.clipPath = `inset(${(r.top - h.top) * k}px ${(h.right - r.right) * k}px ${(h.bottom - r.bottom) * k}px ${(r.left - h.left) * k}px round ${radius}px)`;
+      const radius = Math.min(R0, Math.min(r.width, r.height) / 2) * k * shape.rk;
+      media.style.clipPath = !A.open ? "inset(50% 50% 50% 50%)" : `inset(${(r.top - h.top) * k}px ${(h.right - r.right) * k}px ${(h.bottom - r.bottom) * k}px ${(r.left - h.left) * k}px round ${radius}px)`;
       // as duas palavras saem pelos lados enquanto a foto cresce (translate3d: fica na GPU)
       const push = p * h.width * 0.6;
-      halves[0].style.transform = `translate3d(${-push}px,0,0)`;
-      halves[1].style.transform = `translate3d(${push}px,0,0)`;
+      // na entrada, as palavras saem de junto da cápsula para o seu lugar
+      const o = (1 - A.h) * H * 0.35, ox = wide ? o : 0, oy = wide ? 0 : o;
+      halves[0].style.transform = `translate3d(${-push + ox}px,${oy}px,0)`;
+      halves[1].style.transform = `translate3d(${push - ox}px,${-oy}px,0)`;
     };
     // Inércia na abertura (como na página de referência): o scroll define o alvo
     // e a foto aproxima-se dele suavemente a cada frame, em vez de saltar
@@ -64,24 +139,28 @@
       p = Math.abs(d) < 0.0005 ? pTarget : p + d * (1 - Math.exp(-(dt / 1000) * EASE_RATE));
       render();
     };
-    const line = Math.max(2, Math.round(H * 0.035));
-    // no ecrã largo a cápsula abre na horizontal; no telemóvel (palavras empilhadas) abre na vertical
-    const wide = ctx.conditions.desktop;
-    const along = wide ? "width" : "height";   // eixo em que a cápsula cresce
-    const across = wide ? "height" : "width";  // eixo da "linha" inicial
-    const full = wide ? W : H, cross = wide ? H : W;
-
-    const tl = gsap.timeline({ delay: 0.25, defaults: { ease: "power3.inOut" }, onUpdate: render });
-    gsap.set(pill, { [along]: 0, [across]: 0 });
+    // ---- Entrada (≈4,7 s, uma vez por visita), sem menu nem rodapé ----
+    // 1) surge o logótipo TIS; 2) o "I" abre-se na cápsula com a foto; 3) o logótipo desaparece e
+    // entram "Digital" e "Ventures" de cada lado; 4) a foto cresce sozinha até ocupar o hero inteiro;
+    // 5) entram os textos de impacto e o menu. Depois disso o scroll só conduz a 2.ª fase (cards).
+    shape.rk = 0.12;
+    const intro = makeIntro(hero, pill, W, H, H * 1.6);
+    const { tl, siteHeader } = intro;
+    tl.eventCallback("onUpdate", render);
     gsap.set(img, { opacity: 0 });
-    gsap.set(".site-header", { opacity: 0, y: 16 });
-
-    tl.to(pill, { [along]: line, [across]: cross, duration: 0.45, ease: "power3.out" })       // a linha fina
-      .to(pill, { [along]: cross, duration: 0.6 }, 0.55)                                        // abre num círculo
-      .to(img, { opacity: 1, duration: 0.45, ease: "power2.out" }, 0.7)
-      .to(pill, { [along]: full, duration: 0.85 }, 1.15)                                        // estica até à cápsula
-      .to(zoom, { v: 1, duration: 1.4, ease: "power2.out" }, 0.7)
-      .to(".site-header", { opacity: 1, y: 0, duration: 0.7, stagger: 0.08, ease: "power3.out" }, 1.45);
+    gsap.set(halves, { opacity: 0, filter: "blur(14px)" });
+    media.style.background = "#232323"; // a cor do "I": a cápsula começa por ser a própria letra
+    intro.openI(() => { A.open = true; });
+    tl.to(shape, { rk: 1, duration: 0.95 }, 1.4)
+      .to(img, { opacity: 1, duration: 0.5, ease: "power2.out" }, 1.6)
+      .to(zoom, { v: 1, duration: 1.8, ease: "power2.out" }, 1.5)
+      .to(A, { h: 1, duration: 0.7, ease: "power3.out" }, 2.0)
+      .to(halves, { opacity: 1, filter: "blur(0px)", duration: 0.6, ease: "power2.out" }, 2.0)
+      .to(A, { p: 1, duration: 1.2, ease: "sine.inOut" }, 3.0)                                       // 4. a foto cresce
+      .to(A, { c: 1, duration: 0.6, ease: "none" }, 4.0)                                             // 5. textos e menu
+      .to(siteHeader, { autoAlpha: 1, y: 0, duration: 0.6, ease: "power3.out" }, 4.1);
+    intro.end(4.7, () => { media.style.background = ""; });
+    intro.start();
     render();
 
     // Nada acontece até o utilizador fazer scroll; depois a foto abre-se ao ritmo do scroll
@@ -581,13 +660,15 @@ void main(){
     // e dar tempo de a assimilar: aqui, cerca de 2,4 vezes mais devagar do que o resto
     const SLOW_FROM = 0.83, SLOW = 3;
     const LEN_A = (SLOW_FROM - T.turn[0]) * 7.5, LEN_B = (T.end - SLOW_FROM) * 7.5 * SLOW;
-    const OPEN = 1.8, HOLD = 1.0, PHASE2 = LEN_A + LEN_B;
+    // a abertura da foto e os textos de impacto já correm sozinhos na entrada (A.p, A.c);
+    // o scroll começa logo na 2.ª fase, depois de uma pequena folga (HOLD, em ecrãs)
+    const HOLD = 0.5, PHASE2 = LEN_A + LEN_B;
     const tl2 = gsap.timeline({
       defaults: { ease: "none" },
       scrollTrigger: {
         trigger: hero,
         start: `top top+=${header}`,
-        end: () => "+=" + Math.round(window.innerHeight * (OPEN + HOLD + PHASE2)),
+        end: () => "+=" + Math.round(window.innerHeight * (HOLD + PHASE2)),
         pin: true,
         scrub: 0.5,
         anticipatePin: 1,
@@ -595,17 +676,16 @@ void main(){
         onRefresh: () => { if (q2 <= T.turn[0]) render(); render2(); },
       },
     });
-    tl2.to({}, { duration: OPEN + HOLD + PHASE2 }, 0); // só dá a duração; o desenho é feito em drive()
+    tl2.to({}, { duration: HOLD + PHASE2 }, 0); // só dá a duração; o desenho é feito em drive()
     render2();
     // Um só ciclo por frame: lê o tempo (já suavizado) da linha de tempo e desenha tudo a partir dele.
     // Assim nada fica preso depois de o ecrã mudar de tamanho ou de um salto de scroll.
-    const openEase = gsap.parseEase("sine.inOut");
     const drive = (time, dt) => {
       const tt = tl2.time();
-      pTarget = openEase(clamp(tt / OPEN));
-      const cI = clamp((tt - OPEN) / 0.55);
-      if (cI !== cIn) { cIn = cI; renderCopy(); }
-      const xs = clamp((tt - OPEN - HOLD) / PHASE2) * PHASE2;
+      // a foto segue a entrada sem atraso (a suavidade já vem da curva da entrada)
+      if (q2 <= T.turn[0] && A.p !== p) { p = pTarget = A.p; render(); }
+      if (A.c !== cIn) { cIn = A.c; renderCopy(); }
+      const xs = clamp((tt - HOLD) / PHASE2) * PHASE2;
       const q = xs < LEN_A ? T.turn[0] + (xs / LEN_A) * (SLOW_FROM - T.turn[0]) : SLOW_FROM + ((xs - LEN_A) / LEN_B) * (T.end - SLOW_FROM);
       if (q !== q2) { q2 = q; render2(); } // a inércia vem só do scroll suave (Lenis), como a da referência
       glide(time, dt);
@@ -621,7 +701,10 @@ void main(){
     gsap.ticker.add(drive);
 
     return () => {
-      tl2.scrollTrigger.kill();
+      intro.kill();
+      gsap.set(halves, { clearProps: "all" });
+      media.style.background = "";
+      if (tl2.scrollTrigger) tl2.scrollTrigger.kill(); // o GSAP pode já o ter desfeito ao mudar de ecrã
       tl2.kill();
       gsap.ticker.remove(drive);
       ScrollTrigger.removeEventListener("refreshInit", measure);
@@ -682,6 +765,29 @@ void main(){
     });
     return () => { tw.scrollTrigger && tw.scrollTrigger.kill(); tw.kill(); s.undo(); };
   };
+  // Telemóvel: o hero não tem a animação de scroll; a entrada termina em "Digital / foto / Ventures"
+  mm.add("(max-width: 700px) and (prefers-reduced-motion: no-preference)", () => {
+    const hero = document.querySelector(".hero");
+    const pill = hero.querySelector(".hero__pill");
+    const pimg = pill.querySelector("img");
+    const halves = hero.querySelectorAll(".hero__half");
+    const W = pill.offsetWidth, H = pill.offsetHeight;
+    const intro = makeIntro(hero, pill, W, H, H * 1.25);
+    const { tl, siteHeader } = intro;
+    gsap.set(pill, { autoAlpha: 0 });
+    gsap.set(pimg, { opacity: 0 });
+    gsap.set(halves, { opacity: 0, filter: "blur(12px)" });
+    gsap.set(halves[0], { y: H * 0.35 });
+    gsap.set(halves[1], { y: -H * 0.35 });
+    intro.openI(() => gsap.set(pill, { autoAlpha: 1 }));
+    tl.to(pimg, { opacity: 1, duration: 0.5, ease: "power2.out" }, 1.6)
+      .to(halves, { opacity: 1, filter: "blur(0px)", y: 0, duration: 0.7, ease: "power3.out" }, 2.0)
+      .to(siteHeader, { autoAlpha: 1, y: 0, duration: 0.6, ease: "power3.out" }, 2.8);
+    intro.end(3.4);
+    intro.start();
+    return () => { intro.kill(); gsap.set([pimg, ...halves], { clearProps: "all" }); };
+  });
+
   mm.add("(prefers-reduced-motion: no-preference)", () => {
     const undo = [
       sweepOnScroll(document.getElementById("call-title")),
